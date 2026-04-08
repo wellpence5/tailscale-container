@@ -14,7 +14,7 @@ blocked and needs to route through Mullvad to work.
 
 Run Tailscale inside a Linux network namespace that routes all its traffic through 
 Mullvad's tunnel. The two VPNs never touch the same network stack.
-Physical NIC -> Mullvad (wg0-mullvad) -> network namespace -> Tailscale
+Tailscale(Namespace) -> Mullvad(wg0-mullvad) -> Physical NIC -> Internet
 
 ## Requirements
 
@@ -68,3 +68,38 @@ sudo ip netns del tailscale-ns
 sudo ip link del veth-host
 sudo iptables -t nat -D POSTROUTING -s 10.200.200.0/24 -o wg0-mullvad -j MASQUERADE
 ```
+## Commands
+
+Since Tailscale is running in a namespace, we have to use commands that first enter the namespace to access it:
+
+To check the status, use this command:
+```bash
+sudo ip netns exec tailscale-ns tailscale --socket=/run/tailscale-ns.sock status
+```
+
+To SSH into device connected:
+```bash
+sudo ip netns exec tailscale-ns tailscale --socket=/run/tailscale-ns.sock ssh user@<tailscale-ip>
+```
+
+Other subsequent Tailscale commands will follow the same format.
+
+I recommend using aliases for these commands if they will be run frequently.
+Add to your `~/.bashrc` or `~/.zshrc`:
+```bash
+alias tsstatus='sudo ip netns exec tailscale-ns tailscale --socket=/run/tailscale-ns.sock status'
+alias tsssh='sudo ip netns exec tailscale-ns tailscale --socket=/run/tailscale-ns.sock ssh'
+```
+Hence the new commands in this case will be:
+
+To check status:
+```bash
+tsstatus
+```
+
+To SSH:
+```bash
+tsssh user@<tailscale-ip>
+```
+
+Remember to run `source ~/.bashrc` or `source ~/.zshrc` to reset the terminal source after adding aliases.
