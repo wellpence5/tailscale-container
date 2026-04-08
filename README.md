@@ -21,7 +21,7 @@ Tailscale(Namespace) -> Mullvad(wg0-mullvad) -> Physical NIC -> Internet
 - Linux (tested on Ubuntu 24.04)
 - Mullvad VPN installed and connected
 - Tailscale installed
-- `iptables`, `iproute2` (standard on most distros)
+- `iptables`, `iproute2`,`socat` (standard on most distros)
 
 ## Usage
 
@@ -34,6 +34,7 @@ Tailscale(Namespace) -> Mullvad(wg0-mullvad) -> Physical NIC -> Internet
 2. Make the script executable:
 ```bash
    chmod +x tail.sh
+   chmod +x tailstop.sh
 ```
 
 3. Run it (Mullvad must be connected first):
@@ -44,11 +45,21 @@ Tailscale(Namespace) -> Mullvad(wg0-mullvad) -> Physical NIC -> Internet
 4. On first run, Tailscale will print an authentication URL. Open it in your browser.
    Subsequent runs will reconnect automatically.
 
+5. To close it, run tailsttop.sh:
+```bash
+   ./tailstop.sh
+```
+
 ## Alias
 
 Add to your `~/.bashrc` or `~/.zshrc`:
 ```bash
 alias tailscalebox='sudo /path/to/tail.sh'
+alias tailscaleboxstop='sudo /path/to/tailstop.sh'
+alias tsstatus='sudo ip netns exec tailscale-ns tailscale --socket=/run/tailscale-ns.sock status'
+alias tsssh='sudo ip netns exec tailscale-ns tailscale --socket=/run/tailscale-ns.sock ssh'
+alias tsssh1='ssh -o ProxyCommand="nc -X 5 -x 10.200.200.2:1055 %h %p" -o StrictHostKeyChecking=accept-new'
+
 ```
 
 ## Notes
@@ -60,13 +71,38 @@ alias tailscalebox='sudo /path/to/tail.sh'
 - Tested with Mullvad using WireGuard protocol and Shadowsocks obfuscation (recommended 
   in China)
 
+## SSH
+
+Two aliases are provided for SSH:
+
+- `tsssh` — uses Tailscale's built-in SSH command routed through the namespace socket.
+  Clean and simple but does not accept standard OpenSSH flags.
+
+- `tsssh1` — uses regular OpenSSH routed through the SOCKS5 proxy. This was necessary
+  because `tailscale ssh` threw a host key verification error that could not be bypassed
+  without `-o StrictHostKeyChecking`, which `tailscale ssh` does not support. Use this
+  as your primary SSH alias.
+
+## Security Notes
+
+- `StrictHostKeyChecking=no` is set in the `tsssh1` alias for the first connection.
+  Once you have successfully connected to a device, change it to `accept-new` in your
+  `~/.zshrc`: `alias tsssh1='ssh -o ProxyCommand="nc -X 5 -x 10.200.200.2:1055 %h %p" -o StrictHostKeyChecking=accept-new'`
+
+  `accept-new` accepts unknown hosts on first connect but warns you if the key ever
+   changes, protecting against MITM attacks on subsequent connections.
+- The SOCKS5 proxy is exposed on `10.200.200.2:1055` (the veth interface). This is
+  not reachable externally but other local processes on your machine can use it to
+  route through Tailscale.
+- `net.ipv4.ip_forward=1` is enabled at runtime by the script. It resets on reboot.
+- Mullvad can see that you are generating Tailscale traffic, though not its contents.
+  If this matters to you, consider self-hosting a Headscale coordination server.
 ## Teardown
 
 To reset without rebooting:
 ```bash
-sudo ip netns del tailscale-ns
-sudo ip link del veth-host
-sudo iptables -t nat -D POSTROUTING -s 10.200.200.0/24 -o wg0-mullvad -j MASQUERADE
+sudo ./tailstop.sh
+sudo ./tail.sh
 ```
 ## Commands
 
@@ -84,7 +120,7 @@ sudo ip netns exec tailscale-ns tailscale --socket=/run/tailscale-ns.sock ssh us
 
 Other subsequent Tailscale commands will follow the same format.
 
-I recommend using aliases for these commands if they will be run frequently.
+I recommend using aliases for these commands if they will be run frequently. Also check the Aliases tab for important aliases to add.
 Add to your `~/.bashrc` or `~/.zshrc`:
 ```bash
 alias tsstatus='sudo ip netns exec tailscale-ns tailscale --socket=/run/tailscale-ns.sock status'
