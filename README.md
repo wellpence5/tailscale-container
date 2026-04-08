@@ -1,1 +1,70 @@
-# tailscale-container
+# tailscalebox
+
+Run Tailscale through Mullvad VPN on Linux using a network namespace.
+
+## The problem
+
+If you run Mullvad and Tailscale simultaneously, Mullvad's firewall drops Tailscale 
+traffic since it only allows packets going through its own `wg0-mullvad` interface. 
+The naive fix — split tunneling Tailscale out of Mullvad — breaks things if you're 
+behind the GFW, since Tailscale's control plane (`controlplane.tailscale.com`) is 
+blocked and needs to route through Mullvad to work.
+
+## The solution
+
+Run Tailscale inside a Linux network namespace that routes all its traffic through 
+Mullvad's tunnel. The two VPNs never touch the same network stack.
+Physical NIC -> Mullvad (wg0-mullvad) -> network namespace -> Tailscale
+
+## Requirements
+
+- Linux (tested on Ubuntu 24.04)
+- Mullvad VPN installed and connected
+- Tailscale installed
+- `iptables`, `iproute2` (standard on most distros)
+
+## Usage
+
+1. Stop the system Tailscale service if running:
+```bash
+   sudo systemctl stop tailscaled
+   sudo systemctl disable tailscaled
+```
+
+2. Make the script executable:
+```bash
+   chmod +x tail.sh
+```
+
+3. Run it (Mullvad must be connected first):
+```bash
+   sudo ./tail.sh
+```
+
+4. On first run, Tailscale will print an authentication URL. Open it in your browser.
+   Subsequent runs will reconnect automatically.
+
+## Alias
+
+Add to your `~/.bashrc` or `~/.zshrc`:
+```bash
+alias tailscalebox='sudo /path/to/tail.sh'
+```
+
+## Notes
+
+- The network namespace is lost on reboot — re-run the script after each reboot
+- `wg0-mullvad` is Mullvad's default WireGuard interface name, this should be 
+  consistent across installs
+- `100.64.0.15` is Mullvad's internal DNS server, used inside the namespace
+- Tested with Mullvad using WireGuard protocol and Shadowsocks obfuscation (recommended 
+  in China)
+
+## Teardown
+
+To reset without rebooting:
+```bash
+sudo ip netns del tailscale-ns
+sudo ip link del veth-host
+sudo iptables -t nat -D POSTROUTING -s 10.200.200.0/24 -o wg0-mullvad -j MASQUERADE
+```
