@@ -1,3 +1,8 @@
+## Important Notice
+If your only concern is to route Tailscale traffic through Mullvad, it would be easier to just use Tailscale's paid addon.
+This scripts is mainly useful if you're locked behind tight georestrictions like China's GFW and you need Tailscale's traffic to route through your PC's Mullvad tunnel.
+This script would also be useful to you if you are really concerned about privacy and would not want Tailscale from knowing your Mullvad account. 
+
 # tailscalebox
 
 Run Tailscale through Mullvad VPN on Linux using a network namespace.
